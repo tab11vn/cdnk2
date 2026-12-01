@@ -763,7 +763,7 @@
                     <div>
                         <label class="font-semibold text-slate-600 block mb-1">Mã Tài Sản</label>
                         <select id="edit-mats" class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-gold-500 outline-none bg-white">
-                            <option value="PT">PT (Xe máy)</option>
+                            <option value="PT">PT (Phương tiện)</option>
                             <option value="DT">DT (Điện thoại)</option>
                             <option value="IP">IP (iPhone)</option>
                             <option value="LT">LT (Laptop)</option>
@@ -1574,7 +1574,7 @@
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-200 text-slate-700">
-                                <!-- Dòng 1: Xe máy (PT) -->
+                                <!-- Dòng 1: Phương tiện (PT) -->
                                 <tr class="hover:bg-amber-50/70 transition">
                                     <td class="py-3 px-4">
                                         <div class="flex items-center gap-2.5">
@@ -1582,7 +1582,7 @@
                                                 <i class="fa-solid fa-motorcycle"></i>
                                             </span>
                                             <div>
-                                                <div class="font-bold text-navy-900">Xe máy</div>
+                                                <div class="font-bold text-navy-900">Phương tiện</div>
                                                 <span class="inline-block px-1.5 py-0.2 rounded bg-slate-100 text-slate-500 font-bold text-[10px]">MÃ: PT</span>
                                             </div>
                                         </div>
@@ -1954,7 +1954,7 @@
                     </label>
                     <select id="filter-overdue-asset-type" onchange="updateOverdueStatsModalData()" class="px-3.5 py-2 text-xs sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none bg-white font-semibold text-navy-900 min-w-[220px]">
                         <option value="ALL">Tất cả loại tài sản</option>
-                        <option value="PT">Xe máy (PT)</option>
+                        <option value="PT">Phương tiện (PT)</option>
                         <option value="DT">Điện thoại (DT)</option>
                         <option value="IP">iPhone (IP)</option>
                         <option value="LT">Laptop (LT)</option>
@@ -2054,7 +2054,7 @@
         const ASSET_CONFIG = {
             'XE MAY': {
                 code: 'PT',
-                label: 'Xe máy',
+                label: 'Phương tiện',
                 days: 30,
                 ct1: 'Tên Xe / Nhãn Hiệu',
                 ct2: 'Biển Số Xe',
@@ -5146,7 +5146,7 @@
 
             const filtered = getContractsFilteredByPawnDate();
             const groups = {
-                PT: { label: 'Xe máy', unit: 'xe', icon: 'fa-solid fa-motorcycle', count: 0, money: 0 },
+                PT: { label: 'Phương tiện', unit: 'xe', icon: 'fa-solid fa-motorcycle', count: 0, money: 0 },
                 DT: { label: 'Điện thoại', unit: 'cái', icon: 'fa-solid fa-mobile-screen-button', count: 0, money: 0 },
                 IP: { label: 'iPhone', unit: 'cái', icon: 'fa-brands fa-apple', count: 0, money: 0 },
                 LT: { label: 'Laptop', unit: 'cái', icon: 'fa-solid fa-laptop', count: 0, money: 0 },
