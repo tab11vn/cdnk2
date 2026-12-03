@@ -682,6 +682,14 @@
                 </div>
             </div>
 
+            <!-- Thanh lọc theo Mã TS -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 px-4 py-3 flex flex-wrap items-center gap-2">
+                <span class="text-xs font-bold text-slate-500 uppercase flex items-center gap-1.5 mr-1">
+                    <i class="fa-solid fa-filter text-gold-600"></i> Lọc Mã TS:
+                </span>
+                <div id="mats-filter-bar" class="flex flex-wrap items-center gap-2"></div>
+            </div>
+
             <!-- Bảng Danh Sách Hợp Đồng (15 cột dữ liệu như Sheet3) -->
             <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
                 <div class="bg-navy-900 text-white px-5 py-3 flex justify-between items-center">
@@ -3894,11 +3902,55 @@
             return String(aStr || '').localeCompare(String(bStr || ''), 'vi', { numeric: true });
         }
 
+        // ----- Lọc theo Mã TS (chọn được nhiều mã; không chọn = hiện tất cả) -----
+        let selectedMaTSFilter = new Set();
+
+        function toggleMaTSFilter(code) {
+            if (code === '__ALL__') {
+                selectedMaTSFilter.clear();
+            } else if (selectedMaTSFilter.has(code)) {
+                selectedMaTSFilter.delete(code);
+            } else {
+                selectedMaTSFilter.add(code);
+            }
+            renderContractsTable();
+        }
+
+        function renderMaTSFilterBar() {
+            const bar = document.getElementById('mats-filter-bar');
+            if (!bar) return;
+            const counts = {};
+            contracts.forEach(c => {
+                const code = String(c.mats || '').toUpperCase().trim() || '(trống)';
+                counts[code] = (counts[code] || 0) + 1;
+            });
+            // Bỏ mã đã chọn nhưng không còn hợp đồng nào
+            selectedMaTSFilter.forEach(code => { if (!counts[code]) selectedMaTSFilter.delete(code); });
+
+            const codes = Object.keys(counts).sort((a, b) => a.localeCompare(b, 'vi'));
+            const allActive = selectedMaTSFilter.size === 0;
+            const base = 'px-3 py-1.5 rounded-lg text-xs font-bold border transition flex items-center gap-1.5 cursor-pointer';
+            const on = 'bg-navy-900 text-gold-400 border-navy-900 shadow-sm';
+            const off = 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200';
+
+            let html = `<button type="button" onclick="toggleMaTSFilter('__ALL__')" class="${base} ${allActive ? on : off}">Tất cả <span class="opacity-70">(${contracts.length})</span></button>`;
+            html += codes.map(code => {
+                const active = selectedMaTSFilter.has(code);
+                const safe = code.replace(/'/g, "\\'");
+                return `<button type="button" onclick="toggleMaTSFilter('${safe}')" class="${base} ${active ? on : off}">${code} <span class="opacity-70">(${counts[code]})</span></button>`;
+            }).join('');
+            bar.innerHTML = html;
+        }
+
         function getFilteredContractsList() {
             const kw = (document.getElementById('txt-tk-dskh')?.value || '').toLowerCase().trim();
             return contracts
                 .map((c, idx) => ({ ...c, _origIdx: idx }))
                 .filter(c => {
+                    if (selectedMaTSFilter.size > 0) {
+                        const code = String(c.mats || '').toUpperCase().trim() || '(trống)';
+                        if (!selectedMaTSFilter.has(code)) return false;
+                    }
                     if (!kw) return true;
                     return (
                         (c.mahd || '').toLowerCase().includes(kw) ||
@@ -3953,6 +4005,7 @@
             if (!tbody) return;
 
             syncContractDueNotes();
+            renderMaTSFilterBar();
 
             // Dọn dẹp index không còn hợp lệ
             selectedContractIndices.forEach(idx => {
