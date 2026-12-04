@@ -40,7 +40,9 @@
             }
         }
     </script>
-    <style>
+        <style>
+        .fit-table th, .fit-table td { padding-left: 0.375rem !important; padding-right: 0.375rem !important; }
+        .fit-table { font-size: 11.5px; }
         /* Tùy chỉnh thanh cuộn */
         ::-webkit-scrollbar {
             width: 6px;
@@ -207,7 +209,7 @@
 
     <!-- ================= THANH ĐIỀU HƯỚNG (NAVBAR) ================= -->
     <header class="bg-navy-900 text-white shadow-lg border-b-2 border-gold-500 sticky top-0 z-30 no-print">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="max-w-[1760px] mx-auto px-4 sm:px-6 lg:px-8">
             <div class="flex flex-col md:flex-row justify-between items-center py-3 gap-3">
                 <!-- Logo & Thương hiệu -->
                 <div class="flex items-center gap-3">
@@ -268,7 +270,7 @@
     <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 no-print"></div>
 
     <!-- ================= NỘI DUNG CHÍNH ================= -->
-    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+    <main class="flex-grow max-w-[1760px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
 
         <!-- ===================================================================== -->
         <!-- TAB 1: TẠO PHIẾU CẦM ĐỒ (Mô phỏng FRM_TAOPHIEU)                       -->
@@ -687,7 +689,7 @@
                 <span class="text-xs font-bold text-slate-500 uppercase flex items-center gap-1.5 mr-1">
                     <i class="fa-solid fa-filter text-gold-600"></i> Lọc Mã TS:
                 </span>
-                <div id="mats-filter-bar" class="flex flex-wrap items-center gap-2"></div>
+                <div id="mats-filter-bar" class="relative flex items-center"></div>
             </div>
 
             <!-- Bảng Danh Sách Hợp Đồng (15 cột dữ liệu như Sheet3) -->
@@ -700,7 +702,7 @@
                     <span id="filter-result-count" class="text-xs text-slate-300">Hiển thị 0 hợp đồng</span>
                 </div>
                 <div id="contracts-table-scroll" class="overflow-x-auto max-h-96">
-                    <table class="w-full text-left border-collapse whitespace-nowrap text-xs">
+                    <table class="fit-table w-full text-left border-collapse whitespace-nowrap text-xs">
                         <thead class="bg-slate-100 text-slate-700 sticky top-0 z-10 border-b border-slate-300 font-bold uppercase">
                             <tr>
                                 <th class="py-3 px-3 text-center w-10">
@@ -1175,7 +1177,7 @@
                     <span id="khcu-filter-count" class="text-xs text-slate-300">Hiển thị 0 khách hàng</span>
                 </div>
                 <div class="overflow-x-auto max-h-96">
-                    <table class="w-full text-left border-collapse whitespace-nowrap text-xs">
+                    <table class="fit-table w-full text-left border-collapse whitespace-nowrap text-xs">
                         <thead class="bg-slate-100 text-slate-700 sticky top-0 z-10 border-b border-slate-300 font-bold uppercase">
                             <tr>
                                 <th class="py-3 px-3 text-center w-10">
@@ -1974,7 +1976,7 @@
 
     <!-- ================= MODAL THỐNG KÊ HỢP ĐỒNG QUÁ HẠN (TÔ ĐỎ) ================= -->
     <div id="modal-overdue-stats" onclick="if(event.target===this) closeOverdueStatsModal()" class="fixed inset-0 bg-slate-950/70 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4 no-print">
-        <div class="bg-white rounded-2xl max-w-4xl w-full shadow-2xl border-2 border-red-500 overflow-hidden flex flex-col max-h-[90vh]">
+        <div class="bg-white rounded-2xl max-w-6xl w-full shadow-2xl border-2 border-red-500 overflow-hidden flex flex-col max-h-[90vh]">
             <!-- Header -->
             <div class="bg-navy-900 text-white px-6 py-4 flex items-center justify-between border-b border-navy-800 shrink-0">
                 <div class="flex items-center gap-3">
@@ -3905,6 +3907,8 @@
         // ----- Lọc theo Mã TS (chọn được nhiều mã; không chọn = hiện tất cả) -----
         let selectedMaTSFilter = new Set();
 
+        let matsDropdownOpen = false;
+
         function toggleMaTSFilter(code) {
             if (code === '__ALL__') {
                 selectedMaTSFilter.clear();
@@ -3915,6 +3919,24 @@
             }
             renderContractsTable();
         }
+
+        function toggleMaTSDropdown(force) {
+            matsDropdownOpen = (typeof force === 'boolean') ? force : !matsDropdownOpen;
+            const panel = document.getElementById('mats-filter-panel');
+            const caret = document.getElementById('mats-filter-caret');
+            if (panel) panel.classList.toggle('hidden', !matsDropdownOpen);
+            if (caret) caret.style.transform = matsDropdownOpen ? 'rotate(180deg)' : '';
+        }
+
+        // Đóng listbox khi bấm ra ngoài hoặc nhấn Esc
+        document.addEventListener('click', (e) => {
+            if (!matsDropdownOpen) return;
+            const bar = document.getElementById('mats-filter-bar');
+            if (bar && !bar.contains(e.target)) toggleMaTSDropdown(false);
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && matsDropdownOpen) toggleMaTSDropdown(false);
+        });
 
         function renderMaTSFilterBar() {
             const bar = document.getElementById('mats-filter-bar');
@@ -3929,17 +3951,33 @@
 
             const codes = Object.keys(counts).sort((a, b) => a.localeCompare(b, 'vi'));
             const allActive = selectedMaTSFilter.size === 0;
-            const base = 'px-3 py-1.5 rounded-lg text-xs font-bold border transition flex items-center gap-1.5 cursor-pointer';
-            const on = 'bg-navy-900 text-gold-400 border-navy-900 shadow-sm';
-            const off = 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200';
+            const selected = codes.filter(c => selectedMaTSFilter.has(c));
+            const label = allActive
+                ? `Tất cả <span class="opacity-60 font-semibold">(${contracts.length})</span>`
+                : (selected.length <= 3 ? selected.join(', ') : `${selected.length} mã đã chọn`);
 
-            let html = `<button type="button" onclick="toggleMaTSFilter('__ALL__')" class="${base} ${allActive ? on : off}">Tất cả <span class="opacity-70">(${contracts.length})</span></button>`;
-            html += codes.map(code => {
+            const optBase = 'w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-left cursor-pointer transition hover:bg-slate-100';
+            let opts = `<button type="button" role="option" aria-selected="${allActive}" onclick="toggleMaTSFilter('__ALL__')" class="${optBase} ${allActive ? 'bg-navy-900 text-gold-400 hover:bg-navy-900' : 'text-slate-700'}">
+                <i class="fa-solid fa-check w-3 ${allActive ? '' : 'invisible'}"></i>
+                <span class="flex-1">Tất cả</span><span class="opacity-70">(${contracts.length})</span></button>`;
+            opts += codes.map(code => {
                 const active = selectedMaTSFilter.has(code);
                 const safe = code.replace(/'/g, "\\'");
-                return `<button type="button" onclick="toggleMaTSFilter('${safe}')" class="${base} ${active ? on : off}">${code} <span class="opacity-70">(${counts[code]})</span></button>`;
+                return `<button type="button" role="option" aria-selected="${active}" onclick="toggleMaTSFilter('${safe}')" class="${optBase} ${active ? 'bg-gold-500/20 text-navy-900' : 'text-slate-700'}">
+                    <i class="fa-solid fa-check w-3 text-gold-600 ${active ? '' : 'invisible'}"></i>
+                    <span class="flex-1">${code}</span><span class="opacity-70">(${counts[code]})</span></button>`;
             }).join('');
-            bar.innerHTML = html;
+
+            bar.innerHTML = `
+                <button type="button" onclick="toggleMaTSDropdown()" aria-haspopup="listbox" aria-expanded="${matsDropdownOpen}"
+                    class="min-w-[180px] px-3 py-1.5 rounded-lg text-xs font-bold border border-slate-300 bg-white text-navy-900 hover:border-gold-500 transition flex items-center justify-between gap-3 cursor-pointer">
+                    <span class="truncate">${label}</span>
+                    <i id="mats-filter-caret" class="fa-solid fa-chevron-down text-[10px] text-slate-400 transition-transform" style="${matsDropdownOpen ? 'transform:rotate(180deg)' : ''}"></i>
+                </button>
+                <div id="mats-filter-panel" role="listbox" aria-multiselectable="true"
+                    class="${matsDropdownOpen ? '' : 'hidden'} absolute left-0 top-full mt-1 z-30 min-w-[220px] max-h-72 overflow-y-auto bg-white border border-slate-200 rounded-lg shadow-lg py-1">
+                    ${opts}
+                </div>`;
         }
 
         function getFilteredContractsList() {
@@ -4039,7 +4077,7 @@
                 let mahdClass = 'font-bold text-navy-900';
                 let moneyClass = 'text-right font-bold text-red-600';
                 let dueClass = 'text-emerald-700 font-semibold';
-                let noteClass = 'max-w-[160px] truncate';
+                let noteClass = 'max-w-[110px] truncate';
                 let noteText = c.ghichu || '-';
 
                 if (status === 'overdue') {
@@ -4047,14 +4085,14 @@
                     mahdClass = 'font-bold text-red-900';
                     moneyClass = 'text-right font-bold text-red-800';
                     dueClass = 'font-bold text-red-900';
-                    noteClass = 'max-w-[160px] truncate font-bold text-red-900';
+                    noteClass = 'max-w-[110px] truncate font-bold text-red-900';
                     noteText = c.ghichu || 'Đã quá hạn';
                 } else if (status === 'due') {
                     rowClass = 'bg-yellow-200 hover:bg-yellow-300/90 text-amber-800 cursor-pointer transition font-medium';
                     mahdClass = 'font-bold text-amber-900';
                     moneyClass = 'text-right font-bold text-amber-800';
                     dueClass = 'font-bold text-amber-900';
-                    noteClass = 'max-w-[160px] truncate font-bold text-amber-900';
+                    noteClass = 'max-w-[110px] truncate font-bold text-amber-900';
                     noteText = c.ghichu || 'Đã đến hạn';
                 }
 
@@ -4081,10 +4119,10 @@
                     <td class="py-2.5 px-3 ${moneyClass}">${formatNumber(c.sotien)}</td>
                     <td class="py-2.5 px-3">${formatDateVN(c.ngaycam)}</td>
                     <td class="py-2.5 px-3 ${dueClass}">${formatDateVN(c.ngaychuoc)}</td>
-                    <td class="py-2.5 px-3 max-w-[160px] truncate">${c.diachi || '-'}</td>
+                    <td class="py-2.5 px-3 max-w-[110px] truncate">${c.diachi || '-'}</td>
                     <td class="py-2.5 px-3 ${noteClass}" title="${noteText}">${noteText}</td>
                     <td class="py-1.5 px-2 text-center whitespace-nowrap" onclick="event.stopPropagation()" title="Mặc định = Ngày cầm. Bấm Gia Hạn sẽ cộng thêm kỳ; hoặc sửa trực tiếp ngày tại đây">
-                        <input type="date" value="${getNCGH(c)}" onchange="updateNCGHInline(${c._origIdx}, this.value)" class="bg-white/70 text-slate-800 border border-slate-300 rounded px-1.5 py-0.5 text-xs font-semibold text-center cursor-pointer focus:outline-none focus:ring-2 focus:ring-gold-500 w-[130px]">
+                        <input type="date" value="${getNCGH(c)}" onchange="updateNCGHInline(${c._origIdx}, this.value)" class="bg-white/70 text-slate-800 border border-slate-300 rounded px-1 py-0.5 text-[11px] font-semibold text-center cursor-pointer focus:outline-none focus:ring-2 focus:ring-gold-500 w-[122px]">
                     </td>
                 </tr>
             `;
@@ -4755,8 +4793,8 @@
                         <td class="py-2.5 px-3 font-medium">${kh.sdt || '-'}</td>
                         <td class="py-2.5 px-3">${kh.cccd || '-'}</td>
                         <td class="py-2.5 px-3">${kh.ngaycap || '-'}</td>
-                        <td class="py-2.5 px-3 max-w-[150px] truncate">${kh.noicap || '-'}</td>
-                        <td class="py-2.5 px-3 max-w-[180px] truncate">${kh.diachi || '-'}</td>
+                        <td class="py-2.5 px-3 max-w-[120px] truncate">${kh.noicap || '-'}</td>
+                        <td class="py-2.5 px-3 max-w-[140px] truncate">${kh.diachi || '-'}</td>
                         <td class="py-2.5 px-3 text-center">
                             <span class="px-2 py-0.5 rounded-full bg-navy-900 text-gold-400 font-bold text-[10px]">${kh.soLanGD || 1} GD</span>
                         </td>
