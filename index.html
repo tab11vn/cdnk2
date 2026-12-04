@@ -1298,13 +1298,19 @@
                     <dt class="text-slate-500">Số tiền cầm</dt><dd id="tt-sotien" class="font-bold text-red-600">—</dd>
                 </dl>
                 <div class="border-t border-slate-200 pt-4 grid grid-cols-[110px_1fr] gap-x-3 gap-y-2 text-sm">
+                    <span class="text-slate-500 self-center">NCDK</span>
+                    <span class="flex items-center gap-2">
+                        <input type="date" id="tt-ncdk" onchange="ttOnNcdkChange()" oninput="ttOnNcdkChange()" title="Ngày chuộc dự kiến (mặc định là hôm nay)"
+                               class="px-2 py-1 text-sm font-bold text-navy-900 border border-slate-300 rounded-lg focus:ring-2 focus:ring-gold-500 focus:border-gold-500 outline-none">
+                        <button type="button" id="tt-ncdk-today" onclick="ttNcdkReset()" class="hidden px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-semibold" title="Đặt lại về hôm nay">Hôm nay</button>
+                    </span>
                     <span class="text-slate-500">Số ngày cầm</span><span id="tt-songay" class="font-bold text-navy-900">—</span>
                     <span class="text-slate-500">Đã đóng lời</span><span id="tt-dadong" class="font-semibold text-amber-700">—</span>
                     <span class="hidden text-slate-500">Ngày tính tiền</span><span id="tt-ngaytinh" class="hidden font-bold text-navy-900">—</span>
                     <span class="text-slate-500">Số tháng</span><span id="tt-sothang" class="font-bold text-emerald-700 text-base">—</span>
                     <span class="text-slate-500">Tổng tiền chuộc</span><span id="tt-tongchuoc" class="font-bold text-red-600 text-lg">—</span>
                 </div>
-                <p class="text-[11px] text-slate-400">Quy đổi: 1 tháng = 30 ngày, 1 tuần = 7 ngày (phần lẻ chưa đủ tuần tính tròn lên 1 tuần; đủ 4 tuần tính tròn 1 tháng). Số ngày cầm được tính từ NCGH (ngày cầm + số ngày đã gia hạn) đến hôm nay, nên các kỳ đã gia hạn (đã đóng lời) đã được loại ra.</p>
+                <p class="text-[11px] text-slate-400">Quy đổi: 1 tháng = 30 ngày, 1 tuần = 7 ngày (phần lẻ chưa đủ tuần tính tròn lên 1 tuần; đủ 4 tuần tính tròn 1 tháng). Số ngày cầm được tính từ NCGH (ngày cầm + số ngày đã gia hạn) đến NCDK (ngày chuộc dự kiến, mặc định là hôm nay), nên các kỳ đã gia hạn (đã đóng lời) đã được loại ra.</p>
             </div>
         </div>
     </div>
@@ -6306,6 +6312,7 @@
             document.getElementById('modal-tinhtien').classList.remove('hidden');
             const inp = document.getElementById('tt-sohd');
             inp.value = '';
+            ttNcdkReset(true);
             tinhTienLookup();
             setTimeout(() => inp.focus(), 50);
         }
@@ -6374,7 +6381,9 @@
                 ['Tài sản', txt('tt-taisan'), '#1e293b', 600],
                 ['Số tiền cầm', txt('tt-sotien'), '#dc2626', 700]
             ];
+            const ncdkVal = document.getElementById('tt-ncdk')?.value || '';
             const rowsBottom = [
+                ['NCDK', (typeof formatDateVN === 'function' && ncdkVal ? formatDateVN(ncdkVal) : '—'), '#0a192f', 700, 15],
                 ['Số ngày cầm', txt('tt-songay'), '#0a192f', 700, 15],
                 ['Đã đóng lời', txt('tt-dadong'), '#b45309', 600, 15],
                 ['Số tháng', txt('tt-sothang'), '#047857', 700, 16],
@@ -6567,27 +6576,50 @@
             return 5; // từ 8 triệu trở lên
         }
 
-        // Tổng tiền chuộc = Tiền cầm + (Số tháng × Lãi 1 tháng) + (Số tuần lẻ × Lãi 1 tháng / 4)
-        function ttRecalcTongChuoc() {
-            const c = ttCurrentContract;
-            if (!c) { ttSet('tt-tongchuoc', '—'); return; }
+        // ----- NCDK (Ngày chuộc dự kiến): mặc định = hôm nay, có thể chọn ngày khác -----
+        let ttNcdkManual = false;
+
+        function ttGetNcdkISO() {
+            const el = document.getElementById('tt-ncdk');
+            if (!ttNcdkManual || !el.value) {
+                // Chưa chọn tay: luôn lấy ngày hiện tại (kể cả khi mở bảng qua đêm)
+                el.value = toISODate(new Date());
+            }
+            return el.value;
+        }
+
+        function ttNcdkReset(silent) {
+            ttNcdkManual = false;
+            document.getElementById('tt-ncdk').value = toISODate(new Date());
+            document.getElementById('tt-ncdk-today').classList.add('hidden');
+            if (!silent && ttCurrentContract) ttShowContract(ttCurrentContract);
+        }
+
+        function ttOnNcdkChange() {
+            const el = document.getElementById('tt-ncdk');
+            ttNcdkManual = !!el.value && el.value !== toISODate(new Date());
+            document.getElementById('tt-ncdk-today').classList.toggle('hidden', !ttNcdkManual);
+            if (ttCurrentContract) ttShowContract(ttCurrentContract);
+        }
+
+        // Tính toán chung: số ngày từ NCGH đến NCDK -> số tháng/tuần -> tổng tiền chuộc
+        // Quy đổi: 1 tháng = 30 ngày; phần lẻ làm tròn LÊN theo tuần (7 ngày); đủ 4 tuần = 1 tháng.
+        // Tổng tiền chuộc = Tiền cầm + (Số tháng × Lãi 1 tháng) + (Số tuần lẻ × Lãi 1 tháng / 4), làm tròn lên bội 5.000đ.
+        function ttCalc(c) {
             const m = String(getNCGH(c) || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
-            if (!m) { ttSet('tt-tongchuoc', '—'); return; }
-            const now = new Date();
-            const days = Math.max(0, Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(+m[1], +m[2] - 1, +m[3])) / 86400000));
+            const e = String(ttGetNcdkISO() || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+            if (!m || !e) return null;
+            const rawDays = Math.round((Date.UTC(+e[1], +e[2] - 1, +e[3]) - Date.UTC(+m[1], +m[2] - 1, +m[3])) / 86400000);
+            const days = Math.max(0, rawDays);
             let months = Math.floor(days / 30);
             let weeks = Math.ceil((days % 30) / 7);
             if (weeks >= 4) { months += 1; weeks = 0; }
 
             const principal = Number(c.sotien) || 0;
-            const ratePct = getLaiSuatTheoTien(principal);
-            const rate = ratePct / 100;
-            const lai1thang = principal * rate;
+            const lai1thang = principal * getLaiSuatTheoTien(principal) / 100;
             const rawTotal = Math.round(principal + months * lai1thang + weeks * (lai1thang / 4));
-            // Làm tròn LÊN bội số của 5.000đ (VD: 1.122.500 -> 1.125.000; 1.126.000 -> 1.130.000)
             const total = Math.ceil(rawTotal / 5000) * 5000;
-
-            ttSet('tt-tongchuoc', formatNumber(total) + ' đ');
+            return { days, rawDays, months, weeks, total };
         }
 
         function ttShowContract(c) {
@@ -6600,14 +6632,13 @@
             ttSet('tt-ncgh', formatDateVN(getNCGH(c)) || '—');
             ttCurrentContract = c;
 
-            const m = String(getNCGH(c) || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
-            if (!m) { ['tt-songay', 'tt-dadong', 'tt-ngaytinh', 'tt-sothang'].forEach(id => ttSet(id, '—')); ttRecalcTongChuoc(); return; }
-            const now = new Date();
-            const start = Date.UTC(+m[1], +m[2] - 1, +m[3]);
-            const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
-            // Số ngày cầm = từ NCGH đến hiện tại
-            const days = Math.max(0, Math.round((today - start) / 86400000));
-            ttSet('tt-songay', days + ' ngày');
+            const r = ttCalc(c);
+            if (!r) {
+                ['tt-songay', 'tt-dadong', 'tt-ngaytinh', 'tt-sothang', 'tt-tongchuoc'].forEach(id => ttSet(id, '—'));
+                return;
+            }
+            // Số ngày cầm = từ NCGH đến NCDK (nếu NCDK trước NCGH thì tính 0 ngày)
+            ttSet('tt-songay', r.days + ' ngày' + (r.rawDays < 0 ? ' (NCDK trước NCGH)' : ''));
 
             // Đã đóng lời (chỉ hiển thị tham khảo; NCGH đã bao gồm các kỳ gia hạn nên không trừ thêm)
             const mats = String(c.mats || '').toUpperCase().trim();
@@ -6617,9 +6648,9 @@
             if (paidDays > 0) ttSet('tt-dadong', paidDays + ' ngày (' + kỳ + ' kỳ × ' + cycle + ' ngày)');
             else ttSet('tt-dadong', 'Chưa gia hạn');
 
-            ttSet('tt-ngaytinh', days + ' ngày');
-            ttSet('tt-sothang', formatThangTuan(days));
-            ttRecalcTongChuoc();
+            ttSet('tt-ngaytinh', r.days + ' ngày');
+            ttSet('tt-sothang', formatThangTuan(r.days));
+            ttSet('tt-tongchuoc', formatNumber(r.total) + ' đ');
         }
 
         function tinhTienLookup() {
