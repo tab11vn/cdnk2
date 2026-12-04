@@ -1272,11 +1272,14 @@
 
     <!-- ================= MODAL XÁC NHẬN LƯU & IN (Mô phỏng FRM_LUU) ================= -->
     <!-- ================= BẢNG TÍNH TIỀN ================= -->
-    <div id="modal-tinhtien" onclick="if(event.target===this) closeTinhTienModal()" class="fixed inset-0 bg-slate-950/70 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4 no-print">
-        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
-            <div class="bg-navy-900 text-white px-5 py-3 flex items-center justify-between">
-                <h3 class="font-bold text-gold-400 flex items-center gap-2"><i class="fa-solid fa-calculator"></i> BẢNG TÍNH TIỀN</h3>
-                <button type="button" onclick="closeTinhTienModal()" class="text-slate-300 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+    <div id="modal-tinhtien" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4 no-print pointer-events-none">
+        <div id="tt-card" class="bg-white rounded-2xl shadow-2xl border border-slate-300 w-full max-w-md overflow-hidden pointer-events-auto" style="box-shadow:0 20px 50px rgba(2,6,23,.45)">
+            <div id="tt-drag-handle" class="bg-navy-900 text-white px-5 py-3 flex items-center justify-between cursor-move select-none" style="touch-action:none" title="Kéo để di chuyển bảng">
+                <h3 class="font-bold text-gold-400 flex items-center gap-2"><i class="fa-solid fa-calculator"></i> BẢNG TÍNH TIỀN <i class="fa-solid fa-up-down-left-right text-[11px] text-slate-400 ml-1"></i></h3>
+                <div class="flex items-center gap-3">
+                    <button type="button" onclick="copyTinhTienImage()" id="tt-btn-copy-img" class="px-2.5 py-1 rounded bg-gold-500 hover:bg-gold-400 text-navy-900 text-xs font-bold flex items-center gap-1.5 transition" title="Sao chép bảng tính tiền thành hình ảnh"><i class="fa-regular fa-image"></i> Sao chép ảnh</button>
+                    <button type="button" onclick="closeTinhTienModal()" class="text-slate-300 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+                </div>
             </div>
             <div class="p-5 space-y-4">
                 <div>
@@ -6299,11 +6302,199 @@
         // BẢNG TÍNH TIỀN: nhập số HĐ / mã KH / tên KH -> thông tin HĐ + số ngày, tháng, tuần cầm
         // =========================================================================
         function openTinhTienModal() {
+            ttResetPosition();
             document.getElementById('modal-tinhtien').classList.remove('hidden');
             const inp = document.getElementById('tt-sohd');
             inp.value = '';
             tinhTienLookup();
             setTimeout(() => inp.focus(), 50);
+        }
+
+        // ----- Kéo di chuyển Bảng Tính Tiền -----
+        const ttDrag = { x: 0, y: 0, active: false, sx: 0, sy: 0, ox: 0, oy: 0 };
+
+        function ttApplyPosition() {
+            const card = document.getElementById('tt-card');
+            if (card) card.style.transform = `translate(${ttDrag.x}px, ${ttDrag.y}px)`;
+        }
+
+        function ttResetPosition() {
+            ttDrag.x = 0; ttDrag.y = 0;
+            ttApplyPosition();
+        }
+
+        (function initTinhTienDrag() {
+            const bind = () => {
+                const handle = document.getElementById('tt-drag-handle');
+                const card = document.getElementById('tt-card');
+                if (!handle || !card) return;
+                handle.addEventListener('pointerdown', e => {
+                    if (e.target.closest('button')) return;
+                    ttDrag.active = true;
+                    ttDrag.sx = e.clientX; ttDrag.sy = e.clientY;
+                    ttDrag.ox = ttDrag.x; ttDrag.oy = ttDrag.y;
+                    handle.setPointerCapture(e.pointerId);
+                    e.preventDefault();
+                });
+                handle.addEventListener('pointermove', e => {
+                    if (!ttDrag.active) return;
+                    let nx = ttDrag.ox + (e.clientX - ttDrag.sx);
+                    let ny = ttDrag.oy + (e.clientY - ttDrag.sy);
+                    // Giữ thanh tiêu đề luôn nằm trong màn hình
+                    const r = card.getBoundingClientRect();
+                    const dx = nx - ttDrag.x, dy = ny - ttDrag.y;
+                    const left = r.left + dx, top = r.top + dy;
+                    if (left + r.width < 80) nx += 80 - (left + r.width);
+                    if (left > window.innerWidth - 80) nx -= left - (window.innerWidth - 80);
+                    if (top < 0) ny -= top;
+                    if (top > window.innerHeight - 48) ny -= top - (window.innerHeight - 48);
+                    ttDrag.x = nx; ttDrag.y = ny;
+                    ttApplyPosition();
+                });
+                const end = e => {
+                    if (!ttDrag.active) return;
+                    ttDrag.active = false;
+                    try { handle.releasePointerCapture(e.pointerId); } catch (_) {}
+                };
+                handle.addEventListener('pointerup', end);
+                handle.addEventListener('pointercancel', end);
+            };
+            if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind();
+        })();
+
+        // ----- Sao chép Bảng Tính Tiền thành hình ảnh (vẽ trực tiếp bằng canvas, không cần thư viện ngoài) -----
+        function ttBuildImageCanvas() {
+            const txt = id => (document.getElementById(id)?.textContent || '—').trim() || '—';
+            const keyword = (document.getElementById('tt-sohd')?.value || '').trim();
+            const rowsTop = [
+                ['Số HĐ', txt('tt-mahd'), '#1e293b', 600],
+                ['Ngày cầm', txt('tt-ngaycam'), '#1e293b', 600],
+                ['NCGH', txt('tt-ncgh'), '#1e293b', 600],
+                ['Tên KH', txt('tt-tenkh'), '#1e293b', 600],
+                ['Tài sản', txt('tt-taisan'), '#1e293b', 600],
+                ['Số tiền cầm', txt('tt-sotien'), '#dc2626', 700]
+            ];
+            const rowsBottom = [
+                ['Số ngày cầm', txt('tt-songay'), '#0a192f', 700, 15],
+                ['Đã đóng lời', txt('tt-dadong'), '#b45309', 600, 15],
+                ['Số tháng', txt('tt-sothang'), '#047857', 700, 16],
+                ['Tổng tiền chuộc', txt('tt-tongchuoc'), '#dc2626', 700, 20]
+            ];
+
+            const W = 420, PAD = 22, LABEL_W = 120, SCALE = 2;
+            const valueX = PAD + LABEL_W, valueW = W - PAD - valueX;
+            const FONT = "Inter, 'Segoe UI', Arial, sans-serif";
+            const meas = document.createElement('canvas').getContext('2d');
+
+            const wrap = (text, font) => {
+                meas.font = font;
+                const words = String(text).split(/\s+/);
+                const lines = []; let cur = '';
+                words.forEach(w => {
+                    const t = cur ? cur + ' ' + w : w;
+                    if (meas.measureText(t).width <= valueW || !cur) cur = t;
+                    else { lines.push(cur); cur = w; }
+                });
+                if (cur) lines.push(cur);
+                return lines;
+            };
+
+            // Tính chiều cao
+            const HEADER_H = 52, GAP = 12;
+            let H = HEADER_H + 18;
+            const layoutTop = rowsTop.map(r => {
+                const fs = 14, lines = wrap(r[1], `${r[3]} ${fs}px ${FONT}`);
+                const h = Math.max(24, lines.length * 20 + 4);
+                H += h; return { lines, h, fs };
+            });
+            H += 8 + 1 + 14; // đường kẻ
+            const layoutBottom = rowsBottom.map(r => {
+                const fs = r[4], lines = wrap(r[1], `${r[3]} ${fs}px ${FONT}`);
+                const h = Math.max(26, lines.length * (fs + 6) + 4);
+                H += h; return { lines, h, fs };
+            });
+            H += 20;
+
+            const cv = document.createElement('canvas');
+            cv.width = W * SCALE; cv.height = Math.ceil(H) * SCALE;
+            const ctx = cv.getContext('2d');
+            ctx.scale(SCALE, SCALE);
+            ctx.textBaseline = 'alphabetic';
+
+            // Nền + khung bo góc
+            const rr = (x, y, w, h, r) => {
+                ctx.beginPath();
+                ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r);
+                ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r);
+                ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+            };
+            ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+            ctx.save(); rr(0, 0, W, H, 16); ctx.clip();
+            ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+            // Header
+            ctx.fillStyle = '#0a192f'; ctx.fillRect(0, 0, W, HEADER_H);
+            ctx.fillStyle = '#facc15'; ctx.font = `700 16px ${FONT}`;
+            ctx.fillText('BẢNG TÍNH TIỀN', PAD, 32);
+            // Ngày giờ xuất ảnh
+            const now = new Date();
+            const pad2 = n => String(n).padStart(2, '0');
+            const stamp = `${pad2(now.getHours())}:${pad2(now.getMinutes())} ${pad2(now.getDate())}/${pad2(now.getMonth() + 1)}/${now.getFullYear()}`;
+            ctx.fillStyle = '#94a3b8'; ctx.font = `500 11px ${FONT}`; ctx.textAlign = 'right';
+            ctx.fillText(stamp, W - PAD, 31); ctx.textAlign = 'left';
+
+            let y = HEADER_H + 18;
+            const drawRows = (rows, layout) => {
+                rows.forEach((r, i) => {
+                    const L = layout[i];
+                    const base = y + L.fs + 3;
+                    ctx.fillStyle = '#64748b'; ctx.font = `400 14px ${FONT}`;
+                    ctx.fillText(r[0], PAD, y + 15);
+                    ctx.fillStyle = r[2]; ctx.font = `${r[3]} ${L.fs}px ${FONT}`;
+                    L.lines.forEach((ln, k) => ctx.fillText(ln, valueX, base - (L.fs - 14 > 0 ? 0 : 0) + k * (L.fs + 5)));
+                    y += L.h;
+                });
+            };
+            drawRows(rowsTop, layoutTop);
+            y += 8;
+            ctx.fillStyle = '#e2e8f0'; ctx.fillRect(PAD, y, W - PAD * 2, 1);
+            y += 15;
+            drawRows(rowsBottom, layoutBottom);
+            ctx.restore();
+            // Viền ngoài
+            ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1; rr(0.5, 0.5, W - 1, H - 1, 16); ctx.stroke();
+            return cv;
+        }
+
+        async function copyTinhTienImage() {
+            const mahd = (document.getElementById('tt-mahd')?.textContent || '').trim();
+            if (!mahd || mahd === '—') {
+                showToast('Hãy chọn một hợp đồng trong Bảng Tính Tiền trước khi sao chép ảnh', 'error');
+                return;
+            }
+            try {
+                if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch (_) {} }
+                const cv = ttBuildImageCanvas();
+                const blob = await new Promise(res => cv.toBlob(res, 'image/png'));
+                if (!blob) throw new Error('Không tạo được ảnh');
+                if (navigator.clipboard && window.ClipboardItem) {
+                    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+                    showToast('Đã sao chép bảng tính tiền thành hình ảnh. Có thể dán (Ctrl+V) vào Zalo / tin nhắn', 'success');
+                } else {
+                    throw new Error('clipboard-unsupported');
+                }
+            } catch (err) {
+                // Dự phòng: trình duyệt không cho ghi ảnh vào clipboard -> tải ảnh về máy
+                try {
+                    const cv = ttBuildImageCanvas();
+                    const a = document.createElement('a');
+                    a.href = cv.toDataURL('image/png');
+                    a.download = `tinh-tien-${mahd.replace(/[^A-Za-z0-9]+/g, '') || 'hd'}.png`;
+                    document.body.appendChild(a); a.click(); a.remove();
+                    showToast('Trình duyệt không cho sao chép ảnh, đã tải ảnh về máy', 'success');
+                } catch (e2) {
+                    showToast('Không thể tạo ảnh: ' + (e2.message || e2), 'error');
+                }
+            }
         }
 
         function closeTinhTienModal() {
