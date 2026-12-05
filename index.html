@@ -256,6 +256,9 @@
                         <i class="fa-solid fa-calculator"></i>
                         <span>Tính tiền</span>
                     </button>
+                    <button type="button" onclick="openCameraTinhTien()" id="btn-camera-tinhtien" title="Quét mã trên hợp đồng bằng camera để tính tiền" aria-label="Quét camera tính tiền" class="px-3.5 py-2 rounded-lg text-sm font-semibold transition-all flex items-center gap-2 bg-gold-500 hover:bg-gold-400 text-navy-950 shadow cursor-pointer">
+                        <i class="fa-solid fa-camera"></i>
+                    </button>
                     <div class="h-6 w-px bg-navy-600 mx-0.5 hidden sm:block"></div>
                     <button type="button" onclick="reloadAppPage()" id="btn-reload-page" title="Tải lại trang để cập nhật dữ liệu và thay đổi mới nhất" class="px-3.5 py-2 rounded-lg text-sm font-semibold transition-all flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white shadow cursor-pointer">
                         <i id="icon-reload-page" class="fa-solid fa-rotate"></i>
@@ -1273,7 +1276,7 @@
     <!-- ================= MODAL XÁC NHẬN LƯU & IN (Mô phỏng FRM_LUU) ================= -->
     <!-- ================= BẢNG TÍNH TIỀN ================= -->
     <div id="modal-tinhtien" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4 no-print pointer-events-none">
-        <div id="tt-card" class="bg-white rounded-2xl shadow-2xl border border-slate-300 w-full max-w-md overflow-hidden pointer-events-auto" style="box-shadow:0 20px 50px rgba(2,6,23,.45)">
+        <div id="tt-card" class="bg-white rounded-2xl shadow-2xl border border-slate-300 w-full max-w-md overflow-y-auto pointer-events-auto" style="max-height:94vh;max-height:94dvh;box-shadow:0 20px 50px rgba(2,6,23,.45)">
             <div id="tt-drag-handle" class="bg-navy-900 text-white px-5 py-3 flex items-center justify-between cursor-move select-none" style="touch-action:none" title="Kéo để di chuyển bảng">
                 <h3 class="font-bold text-gold-400 flex items-center gap-2"><i class="fa-solid fa-calculator"></i> BẢNG TÍNH TIỀN <i class="fa-solid fa-up-down-left-right text-[11px] text-slate-400 ml-1"></i></h3>
                 <div class="flex items-center gap-3">
@@ -1282,6 +1285,25 @@
                 </div>
             </div>
             <div class="p-5 space-y-4">
+                <!-- Quét camera -->
+                <div>
+                    <div id="ttc-cam" class="hidden relative bg-black rounded-xl overflow-hidden mb-2" style="aspect-ratio:4/3">
+                        <video id="ttc-video" playsinline muted class="w-full h-full object-cover block"></video>
+                        <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
+                            <div class="rounded-xl border-2 border-gold-400" style="width:90%;height:44%;box-shadow:0 0 0 999px rgba(0,0,0,.45)"></div>
+                        </div>
+                        <div id="ttc-live" class="absolute top-2 left-2 right-2 text-center text-white text-xs font-bold bg-slate-900/80 rounded-full px-3 py-1 truncate">Đang chuẩn bị…</div>
+                        <div class="absolute left-0 right-0 bottom-2 text-center text-white text-[11px] px-2">Đưa mã vạch và dòng số bên dưới vào khung vàng, giữ yên 1 giây</div>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" id="ttc-btn-cam" class="flex-1 px-3 py-2 rounded-lg text-xs font-bold bg-gold-500 hover:bg-gold-400 text-navy-950"><i class="fa-solid fa-camera"></i> <span id="ttc-btn-text">Quét camera</span></button>
+                        <button type="button" id="ttc-btn-shot" class="px-3 py-2 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700" title="Chụp một tấm ảnh rồi đọc mã">📸 Chụp ảnh</button>
+                        <button type="button" id="ttc-btn-torch" class="hidden px-3 py-2 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700" title="Đèn flash">🔦</button>
+                        <button type="button" id="ttc-btn-flip" class="hidden px-3 py-2 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700" title="Đổi camera">🔄</button>
+                        <input type="file" id="ttc-file" accept="image/*" capture="environment" class="hidden">
+                    </div>
+                    <p id="ttc-note" class="hidden text-xs mt-1.5 text-red-500"></p>
+                </div>
                 <div>
                     <label class="block text-xs font-semibold uppercase text-slate-500 mb-1">Số HĐ / Mã KH / Tên khách hàng</label>
                     <input type="text" id="tt-sohd" oninput="tinhTienLookup()" placeholder="VD: 5, HD - 5, KH-01 hoặc tên khách" autocomplete="off"
@@ -5820,27 +5842,37 @@
         // =========================================================================
         // 8. LOGIC TAB 3: MẪU IN HỢP ĐỒNG KHỔ A5 DỌC & MÃ VẠCH
         // =========================================================================
+        // Mã vạch chuẩn Code 128 (bộ B): độ rộng vạch/khoảng trắng của các ký hiệu 0..106
+        const CODE128_PATTERNS = ('212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 '
+            + '221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 '
+            + '231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 '
+            + '314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 '
+            + '111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 '
+            + '114131 311141 411131 211412 211214 211232 2331112').split(' ');
+
         function generateBarcodeSVG(sohd) {
             const digits = String(sohd || '1').replace(/[^\d]/g, '') || '1';
-            const spacedText = '* ' + digits.split('').join(' ') + ' *';
+            const codes = [104, ...digits.split('').map(ch => ch.charCodeAt(0) - 32)];   // 104 = Start B
+            const check = codes.reduce((sum, v, i) => sum + v * (i || 1), 0) % 103;
+            codes.push(check, 106);                                                      // 106 = Stop
 
-            let barsSvg = '';
-            let x = 2;
-            const patternSeed = [2, 1, 3, 1, 2, 2, 1, 3, 1, 2, 1, 3, 2, 1, 2, 1, 3, 1, 2, 2, 1, 3, 1, 2];
-            for (let i = 0; i < patternSeed.length; i++) {
-                const digitVal = Number(digits[i % digits.length]) || 1;
-                const w = ((patternSeed[i] + digitVal) % 3) + 1.4;
-                if (i % 2 === 0) {
-                    barsSvg += `<rect x="${x.toFixed(1)}" y="0" width="${w.toFixed(1)}" height="38" fill="#000000"/>`;
-                }
-                x += w + 1.3;
-            }
+            const quiet = 10;                                                            // lề trắng 2 bên (bắt buộc để máy quét đọc được)
+            let x = quiet, bars = '';
+            codes.forEach(code => {
+                CODE128_PATTERNS[code].split('').forEach((w, i) => {
+                    if (i % 2 === 0) bars += `<rect x="${x}" y="0" width="${w}" height="26" fill="#000000"/>`;
+                    x += Number(w);
+                });
+            });
+            const modules = x + quiet;
+            const width = Math.min(220, Math.round(modules * 1.7));
 
+            // Mã vạch và dòng số là 2 hình riêng, cách nhau một khoảng trắng; số in to, không có dấu *
             return `
-                <svg viewBox="0 0 ${Math.ceil(x + 2)} 50" width="138" height="48" xmlns="http://www.w3.org/2000/svg" style="display: block;">
-                    ${barsSvg}
-                    <text x="${(x / 2).toFixed(1)}" y="48" text-anchor="middle" font-family="'Courier New', monospace" font-weight="700" font-size="9.5" fill="#000000">${spacedText}</text>
+                <svg viewBox="0 0 ${modules} 26" width="${width}" height="34" preserveAspectRatio="none" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg" style="display: block; background: #ffffff;">
+                    ${bars}
                 </svg>
+                <div style="font-family: Arial, Helvetica, sans-serif; font-weight: 700; font-size: 13pt; line-height: 1; letter-spacing: 4px; padding-left: 4px; margin-top: 5px; color: #000000;">${digits}</div>
             `;
         }
 
@@ -6307,14 +6339,14 @@
         // =========================================================================
         // BẢNG TÍNH TIỀN: nhập số HĐ / mã KH / tên KH -> thông tin HĐ + số ngày, tháng, tuần cầm
         // =========================================================================
-        function openTinhTienModal() {
+        function openTinhTienModal(noFocus) {
             ttResetPosition();
             document.getElementById('modal-tinhtien').classList.remove('hidden');
             const inp = document.getElementById('tt-sohd');
             inp.value = '';
             ttNcdkReset(true);
             tinhTienLookup();
-            setTimeout(() => inp.focus(), 50);
+            if (!noFocus) setTimeout(() => inp.focus(), 50);
         }
 
         // ----- Kéo di chuyển Bảng Tính Tiền -----
@@ -6507,6 +6539,7 @@
         }
 
         function closeTinhTienModal() {
+            if (window.ttcStop) window.ttcStop();
             document.getElementById('modal-tinhtien').classList.add('hidden');
         }
 
@@ -6708,6 +6741,351 @@
             startLiveClock();
             cloudBoot();
         });
+    </script>
+    <!-- ================= QUÉT CAMERA -> BẢNG TÍNH TIỀN (lấy từ qr.html) ================= -->
+    <script>
+    (() => {
+        const $ = id => document.getElementById(id);
+        const video = $('ttc-video');
+        let stream = null, track = null, facing = 'environment', session = 0, detector = null, zxingReader = null;
+        let torchOn = false, ocrWorker = null, ocrLoading = null, votes = [], lastMiss = '', lastMissTime = 0;
+        let dbNums = new Set();
+        const oc = document.createElement('canvas'), octx = oc.getContext('2d', { willReadFrequently: true });
+        const cc = document.createElement('canvas'), cctx = cc.getContext('2d');
+        const lineCv = document.createElement('canvas'), lctx = lineCv.getContext('2d');
+        const rebuildIdx = () => { dbNums = new Set(contracts.map(c => ttNum(c.mahd)).filter(Number.isFinite).map(String)); };
+        const setLive = t => { $('ttc-live').textContent = t; };
+        const note = t => { $('ttc-note').textContent = t || ''; $('ttc-note').classList.toggle('hidden', !t); };
+
+        // Thư viện chỉ tải khi dùng camera lần đầu (không làm chậm lúc mở trang)
+        const libs = {};
+        function loadLib(src) {
+            return libs[src] || (libs[src] = new Promise(ok => {
+                const el = document.createElement('script');
+                el.src = src;
+                el.onload = () => ok(true);
+                el.onerror = () => { delete libs[src]; el.remove(); ok(false); };
+                document.head.appendChild(el);
+            }));
+        }
+
+const BD_FORMATS=['code_128','code_39','code_93','ean_13','ean_8','upc_a','upc_e','itf','codabar','qr_code','data_matrix'];
+
+async function makeDetector(){
+  if('BarcodeDetector' in window){
+    try{
+      const sup=await BarcodeDetector.getSupportedFormats();
+      const fmts=BD_FORMATS.filter(f=>sup.includes(f));
+      if(fmts.length) return new BarcodeDetector({formats:fmts});
+    }catch(e){}
+  }
+  return null;
+}
+function makeZXing(){
+  if(!window.ZXing) return null;
+  const Z=window.ZXing, hints=new Map();
+  hints.set(Z.DecodeHintType.POSSIBLE_FORMATS,[Z.BarcodeFormat.CODE_128,Z.BarcodeFormat.CODE_39,Z.BarcodeFormat.CODE_93,
+    Z.BarcodeFormat.EAN_13,Z.BarcodeFormat.EAN_8,Z.BarcodeFormat.UPC_A,Z.BarcodeFormat.ITF,Z.BarcodeFormat.CODABAR,Z.BarcodeFormat.QR_CODE]);
+  hints.set(Z.DecodeHintType.TRY_HARDER,true);
+  const r=new Z.MultiFormatReader(); r.setHints(hints); return r;
+}
+
+function beep(){
+  try{
+    const a=new (window.AudioContext||window.webkitAudioContext)();
+    const o=a.createOscillator(), g=a.createGain();
+    o.type='sine'; o.frequency.value=1100; g.gain.value=.15; o.connect(g); g.connect(a.destination);
+    o.start(); setTimeout(()=>{o.stop(); a.close();},120);
+  }catch(e){}
+  if(navigator.vibrate) navigator.vibrate(80);
+}
+
+
+        async function initDecoder() {
+            if (!detector) detector = await makeDetector();
+            if (!detector && !zxingReader) {
+                await loadLib('https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js');
+                zxingReader = makeZXing();
+            }
+        }
+
+        function initOCR() {
+            if (ocrWorker) return Promise.resolve();
+            return ocrLoading || (ocrLoading = (async () => {
+                try {
+                    setLive('Đang tải bộ đọc số… (lần đầu hơi lâu)');
+                    await loadLib('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
+                    const w = await Tesseract.createWorker('eng', 1);
+                    await w.setParameters({ tessedit_char_whitelist: '0123456789*', tessedit_pageseg_mode: Tesseract.PSM.SINGLE_LINE, user_defined_dpi: '300' });
+                    ocrWorker = w;
+                    setLive('Sẵn sàng — đưa dòng số vào khung');
+                } catch (e) {
+                    console.error(e);
+                    setLive('Bộ đọc số lỗi — dùng quét mã vạch / nhập tay');
+                }
+                ocrLoading = null;
+            })());
+        }
+
+// Vùng đọc = dải ngang giữa khung hình (khớp khung vàng trên màn hình, camera hiển thị kiểu "cover" tỉ lệ 4:3)
+function getRoi(w,h){
+  const va=w/h; let vx=0,vy=0,vw=w,vh=h;
+  if(va>4/3){ vw=h*4/3; vx=(w-vw)/2; } else { vh=w*3/4; vy=(h-vh)/2; }
+  const bw=vw*0.90, bh=vh*0.44;
+  return {x:vx+(vw-bw)/2, y:vy+(vh-bh)/2, w:bw, h:bh};
+}
+function otsu(gray){
+  const hist=new Array(256).fill(0); for(let i=0;i<gray.length;i++) hist[gray[i]]++;
+  const tot=gray.length; let sum=0; for(let i=0;i<256;i++) sum+=i*hist[i];
+  let sB=0,wB=0,mx=0,thr=128;
+  for(let t=0;t<256;t++){
+    wB+=hist[t]; if(!wB) continue; const wF=tot-wB; if(!wF) break;
+    sB+=t*hist[t]; const v=wB*wF*Math.pow(sB/wB-(sum-sB)/wF,2);
+    if(v>mx){ mx=v; thr=t; }
+  }
+  return thr;
+}
+// Cắt đúng dòng chữ (đoạn hàng có mực thấp nhất = dòng số dưới mã vạch), làm nét, phóng to rồi đưa cho OCR
+function extractLine(){
+  const W=oc.width,H=oc.height;
+  const px=octx.getImageData(0,0,W,H).data, gray=new Uint8Array(W*H);
+  for(let i=0,j=0;i<px.length;i+=4,j++) gray[j]=(px[i]*77+px[i+1]*150+px[i+2]*29)>>8;
+  const thr=otsu(gray);
+  let mn=255,mxv=0; for(let i=0;i<gray.length;i+=7){ if(gray[i]<mn)mn=gray[i]; if(gray[i]>mxv)mxv=gray[i]; }
+  if(mxv-mn<45) return null;                         // ảnh phẳng / không có chữ
+  const rows=new Int32Array(H);
+  for(let y=0;y<H;y++){ let c=0; for(let x=0;x<W;x++) if(gray[y*W+x]<thr) c++; rows[y]=c; }
+  const minInk=Math.max(2,Math.round(W*0.004));
+  const segs=[]; let s=-1;
+  for(let y=0;y<H;y++){
+    if(rows[y]>minInk){ if(s<0) s=y; }
+    else if(s>=0){ segs.push([s,y-1]); s=-1; }
+  }
+  if(s>=0) segs.push([s,H-1]);
+  // nối các đoạn bị đứt vì khe hở 1-2 hàng, bỏ đoạn quá nhỏ
+  const merged=[];
+  for(const g of segs){ const l=merged[merged.length-1]; if(l&&g[0]-l[1]<=2) l[1]=g[1]; else merged.push([g[0],g[1]]); }
+  const cand=merged.filter(g=>g[1]-g[0]+1>=7);
+  if(!cand.length) return null;
+  const [y0,y1]=cand[cand.length-1];
+  const sh=y1-y0+1;
+  if(sh>H*0.7) return null;                          // đang chiếu vào cả mã vạch, chưa thấy dòng số
+  let x0=W,x1=-1;
+  for(let y=y0;y<=y1;y++) for(let x=0;x<W;x++) if(gray[y*W+x]<thr){ if(x<x0)x0=x; if(x>x1)x1=x; }
+  if(x1<x0) return null;
+  const padY=Math.max(2,Math.round(sh*0.15)), padX=Math.max(3,Math.round(sh*0.3));
+  const cy0=Math.max(0,y0-padY), cy1=Math.min(H-1,y1+padY), cx0=Math.max(0,x0-padX), cx1=Math.min(W-1,x1+padX);
+  const cw=cx1-cx0+1, ch=cy1-cy0+1;
+  cc.width=cw; cc.height=ch;
+  const id=cctx.createImageData(cw,ch);
+  for(let y=0;y<ch;y++) for(let x=0;x<cw;x++){
+    const g=gray[(cy0+y)*W+(cx0+x)];
+    const v=Math.max(0,Math.min(255,(g-(thr-35))*255/70));   // tăng tương phản quanh ngưỡng
+    const k=(y*cw+x)*4; id.data[k]=id.data[k+1]=id.data[k+2]=v; id.data[k+3]=255;
+  }
+  cctx.putImageData(id,0,0);
+  const scale=Math.max(0.5,Math.min(6,52/sh));
+  const dw=Math.ceil(cw*scale), dh=Math.ceil(ch*scale), m=24;
+  lineCv.width=dw+m*2; lineCv.height=dh+m*2;
+  lctx.fillStyle='#fff'; lctx.fillRect(0,0,lineCv.width,lineCv.height);
+  lctx.imageSmoothingEnabled=true; lctx.imageSmoothingQuality='high';
+  lctx.drawImage(cc,0,0,cw,ch,m,m,dw,dh);
+  return lineCv;
+}
+
+function parseDigits(text){
+  const t=String(text||'').replace(/[\r\n]+/g,' ');
+  const hadStar=t.includes('*');
+  const segs=t.split('*').map(s=>s.replace(/\D/g,'')).sort((a,b)=>b.length-a.length);
+  const d=segs[0]||'';
+  const cand=[d];
+  if(!hadStar&&d.length>=3){ cand.push(d.slice(1), d.slice(0,-1), d.slice(1,-1)); }   // dấu * bị đọc nhầm thành số
+  for(const c of cand){ const n=String(parseInt(c,10)); if(c&&dbNums.has(n)) return c; }
+  return d;
+}
+
+function zxDecodeCanvas(cv){
+  if(!zxingReader) return null;
+  const Z=window.ZXing;
+  try{
+    const src=new Z.HTMLCanvasElementLuminanceSource(cv);
+    const res=zxingReader.decode(new Z.BinaryBitmap(new Z.HybridBinarizer(src)));
+    return res?String(res.getText()||'').trim():null;
+  }catch(e){ return null; }
+}
+async function loadImageToCanvas(file){
+  let w,h,drawSrc;
+  if(window.createImageBitmap){
+    try{ const bmp=await createImageBitmap(file); w=bmp.width; h=bmp.height; drawSrc=bmp; }catch(e){}
+  }
+  if(!drawSrc){
+    drawSrc=await new Promise((ok,no)=>{ const im=new Image(); im.onload=()=>ok(im); im.onerror=no; im.src=URL.createObjectURL(file); });
+    w=drawSrc.naturalWidth; h=drawSrc.naturalHeight;
+  }
+  const sc=Math.min(1,2400/Math.max(w,h));
+  const cv=document.createElement('canvas'); cv.width=Math.round(w*sc); cv.height=Math.round(h*sc);
+  cv.getContext('2d',{willReadFrequently:true}).drawImage(drawSrc,0,0,cv.width,cv.height);
+  return cv;
+}
+
+        // Có mã -> đưa vào Bảng Tính Tiền; tìm thấy thì tắt camera để xem kết quả
+        function onCode(text) {
+            if (!text) return false;
+            if (!tinhTienFindMatches(text).length) {
+                if (text === lastMiss && Date.now() - lastMissTime < 2500) return false;
+                lastMiss = text; lastMissTime = Date.now();
+                $('tt-sohd').value = text; tinhTienLookup();
+                setLive('Đọc được "' + text + '" nhưng không có trong dữ liệu');
+                return false;
+            }
+            beep();
+            $('tt-sohd').value = text; tinhTienLookup();
+            stop();
+            $('ttc-btn-text').textContent = 'Quét tiếp';
+            $('tt-msg').scrollIntoView({ behavior: 'smooth', block: 'start' });
+            return true;
+        }
+
+        async function start() {
+            stop(); note('');
+            const my = ++session;
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                note('Trình duyệt không hỗ trợ camera (cần mở trang bằng https).'); return;
+            }
+            $('ttc-btn-text').textContent = 'Tắt camera';
+            let s;
+            try {
+                s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+            } catch (err) {
+                if (my !== session) return;
+                $('ttc-btn-text').textContent = 'Quét camera';
+                note(err && err.name === 'NotAllowedError' ? 'Bạn chưa cho phép dùng camera.' : 'Không mở được camera.');
+                return;
+            }
+            if (my !== session) { s.getTracks().forEach(t => t.stop()); return; }   // đã đóng bảng trong lúc chờ
+            stream = s; track = s.getVideoTracks()[0];
+            video.srcObject = s;
+            $('ttc-cam').classList.remove('hidden');
+            $('ttc-btn-flip').classList.remove('hidden');
+            setLive('Đang chuẩn bị…');
+            await video.play().catch(() => {});
+            if (my !== session) return;
+            try {
+                const caps = track.getCapabilities ? track.getCapabilities() : {};
+                if (caps.torch) $('ttc-btn-torch').classList.remove('hidden');
+                if (caps.focusMode && caps.focusMode.includes('continuous')) await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+            } catch (e) {}
+            initOCR();
+            await initDecoder();
+            if (my === session) { barcodeLoop(my); ocrLoop(my); }
+        }
+
+        function stop() {
+            session++;
+            if (stream) stream.getTracks().forEach(t => t.stop());
+            stream = null; track = null; torchOn = false; votes = []; video.srcObject = null;
+            ['ttc-cam', 'ttc-btn-torch', 'ttc-btn-flip'].forEach(id => $(id).classList.add('hidden'));
+            $('ttc-btn-text').textContent = 'Quét camera';
+        }
+
+        const wait = ms => new Promise(r => setTimeout(r, ms));
+        async function barcodeLoop(my) {
+            const cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true });
+            while (my === session) {
+                try {
+                    if (video.readyState >= 2 && video.videoWidth) {
+                        let text = null;
+                        if (detector) {
+                            const codes = await detector.detect(video);
+                            if (codes && codes.length) text = String(codes[0].rawValue || '').trim();
+                        } else if (zxingReader) {
+                            cv.width = video.videoWidth; cv.height = video.videoHeight; cx.drawImage(video, 0, 0);
+                            text = zxDecodeCanvas(cv);
+                        }
+                        if (text && my === session) onCode(text);
+                    }
+                } catch (e) {}
+                await wait(120);
+            }
+        }
+
+        // Đọc dòng số dưới mã vạch; chỉ chốt khi nhiều lần đọc trùng nhau
+        async function ocrLoop(my) {
+            while (my === session) {
+                await wait(150);
+                if (!ocrWorker || video.readyState < 2 || !video.videoWidth) continue;
+                try {
+                    const r = getRoi(video.videoWidth, video.videoHeight), sc = Math.min(1, 1100 / r.w);
+                    oc.width = Math.round(r.w * sc); oc.height = Math.round(r.h * sc);
+                    octx.drawImage(video, r.x, r.y, r.w, r.h, 0, 0, oc.width, oc.height);
+                    const line = extractLine();
+                    if (!line) { setLive('Chưa thấy dòng số — đưa vào khung vàng'); continue; }
+                    const { data } = await ocrWorker.recognize(line);
+                    if (my !== session) return;
+                    rebuildIdx();
+                    const d = parseDigits(data.text);
+                    if (!d || d.length > 8 || data.confidence < 40) { setLive('Đang đọc… (chưa rõ)'); continue; }
+                    votes.push(d); if (votes.length > 5) votes.shift();
+                    const same = votes.filter(v => v === d).length;
+                    const need = dbNums.has(String(parseInt(d, 10))) ? 2 : 3;
+                    setLive('Đang đọc: ' + d + ' (' + same + '/' + need + ')');
+                    if (same >= need) { votes = []; onCode(d); }
+                } catch (e) { console.error(e); }
+            }
+        }
+
+        // Chụp một tấm ảnh rồi đọc (dự phòng)
+        async function handleStill(file) {
+            if (!file) return;
+            stop(); note('Đang đọc ảnh…');
+            const my = session;
+            try {
+                const cv = await loadImageToCanvas(file);
+                await initDecoder();
+                let text = null;
+                try {
+                    if (detector) { const r = await detector.detect(cv); if (r && r.length) text = String(r[0].rawValue || '').trim(); }
+                    else text = zxDecodeCanvas(cv);
+                } catch (e) {}
+                if (my !== session) return;
+                if (text && onCode(text)) { note(''); return; }
+                await initOCR();
+                if (ocrWorker) {
+                    const bw = cv.width * 0.9, bh = cv.height * 0.5, sc = Math.min(1, 1400 / bw);
+                    oc.width = Math.round(bw * sc); oc.height = Math.round(bh * sc);
+                    octx.drawImage(cv, (cv.width - bw) / 2, (cv.height - bh) / 2, bw, bh, 0, 0, oc.width, oc.height);
+                    const line = extractLine();
+                    if (line) {
+                        const { data } = await ocrWorker.recognize(line);
+                        if (my !== session) return;
+                        rebuildIdx();
+                        const d = parseDigits(data.text);
+                        if (d && d.length <= 8 && dbNums.has(String(parseInt(d, 10)))) { note(''); onCode(d); return; }
+                        if (d) { note('Đọc được "' + d + '" nhưng không có trong dữ liệu — hãy chụp lại gần và nét hơn.'); return; }
+                    }
+                }
+                note('Không đọc được mã trong ảnh — chụp gần hơn, đủ sáng, giữ máy thẳng.');
+            } catch (e) {
+                console.error(e); note('Không đọc được ảnh.');
+            }
+        }
+
+        $('ttc-btn-cam').addEventListener('click', () => $('ttc-btn-text').textContent === 'Tắt camera' ? stop() : start());
+        $('ttc-btn-flip').addEventListener('click', () => { facing = facing === 'environment' ? 'user' : 'environment'; start(); });
+        $('ttc-btn-torch').addEventListener('click', async () => {
+            if (!track) return;
+            try { torchOn = !torchOn; await track.applyConstraints({ advanced: [{ torch: torchOn }] }); }
+            catch (e) { torchOn = false; note('Không bật được đèn flash.'); }
+        });
+        $('ttc-btn-shot').addEventListener('click', () => { $('ttc-file').value = ''; $('ttc-file').click(); });
+        $('ttc-file').addEventListener('change', e => handleStill(e.target.files && e.target.files[0]));
+        // Gõ tay thì tắt camera để kết quả không bị ghi đè
+        $('tt-sohd').addEventListener('focus', () => { if (stream) stop(); });
+        document.addEventListener('visibilitychange', () => { if (document.hidden && stream) stop(); });
+
+        window.ttcStop = () => { stop(); note(''); };
+        window.openCameraTinhTien = () => { openTinhTienModal(true); lastMiss = ''; start(); };
+    })();
     </script>
 </body>
 </html>
